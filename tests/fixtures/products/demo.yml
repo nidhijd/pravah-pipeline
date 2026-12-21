@@ -1,0 +1,21 @@
+product: demo
+pipeline_revision: "1111111111111111111111111111111111111111"
+repositories:
+  - name: company/demo
+    rebuild_on_merge: true
+programs:
+  - name: web
+    repository: company/demo
+    dependencies: []
+    dockerfile: Dockerfile
+    settings: deploy/web.yml
+stages:
+  - name: production
+    deploy: docker
+    host: runner
+    timeout_seconds: 60
+    checks:
+      - type: health
+        address: http://127.0.0.1:8080/health
+        status: 200
+        retry_seconds: 10

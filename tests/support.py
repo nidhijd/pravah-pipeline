@@ -3,14 +3,18 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PRODUCTS = ROOT / "pravah-products"
+SRC = Path(__file__).resolve().parents[1] / "src"
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 DEMO_APP = ROOT / "pravah-demo-service"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -33,12 +37,15 @@ def new_repository(path: Path, files: dict[str, bytes]) -> str:
 
 
 def enter_products(test: unittest.TestCase, files: dict[str, bytes] | None = None) -> Path:
-    """Makes a pravah-products clone with an origin remote the job's working directory for this test."""
+    """Makes a products-shaped clone from the test fixtures and uses it as the job working directory."""
     scratch = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
     test.addCleanup(scratch.cleanup)
     root = Path(scratch.name)
     if files is None:
-        files = {name: (PRODUCTS / name).read_bytes() for name in ("company.yml", "products/pravah-demo-service.yml")}
+        files = {
+            "company.yml": (FIXTURES / "company.yml").read_bytes(),
+            "products/demo.yml": (FIXTURES / "products" / "demo.yml").read_bytes(),
+        }
     clone = root / "clone"
     new_repository(clone, files)
     git(root, "init", "-q", "--bare", "-b", "main", "origin.git")
@@ -49,9 +56,9 @@ def enter_products(test: unittest.TestCase, files: dict[str, bytes] | None = Non
     return clone
 
 
-def add_demo_checkout(releases: Path) -> str:
-    """Checks out pravah-demo-service's settings at sources/company/pravah-demo-service and returns that commit."""
-    return new_repository(releases / "sources" / "company" / "pravah-demo-service", {"deploy/web.yml": (DEMO_APP / "deploy" / "web.yml").read_bytes()})
+def add_program_checkout(releases: Path) -> str:
+    """Checks out the fixture program settings at sources/company/demo and returns that commit."""
+    return new_repository(releases / "sources" / "company" / "demo", {"deploy/web.yml": (FIXTURES / "deploy" / "web.yml").read_bytes()})
 
 
 class FakeDocker:

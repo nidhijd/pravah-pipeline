@@ -7,9 +7,13 @@ import yaml
 
 from pravah.contracts import GitRevision, ProductName, ProductSpec, Workflow, WorkflowJob
 
-_BUILD_STEP = 'echo "docker/build-push-action is not pinned to a commit, so this job cannot build images yet."; exit 1'
 _CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
 _SETUP_PYTHON = "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"  # v7.1.0
+_DOWNLOAD = "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"  # v4
+_UPLOAD = "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"  # v4
+_LOGIN = "docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550"  # v4.8.0
+_SETUP_BUILDX = "docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c"  # v4.2.0
+_BUILD_PUSH = "docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc"  # v7.4.0
 
 
 def workflow_path(product: ProductName) -> str:
@@ -41,9 +45,61 @@ def render(spec: ProductSpec, pipeline_revision: GitRevision, ghcr_organization:
         },
         "freeze": {"with": {"product": spec.name, "repository": "${{ inputs.repository }}", "commit": "${{ inputs.commit }}"}},
         "build": {
+            "name": "build ${{ matrix.program }}",
             "runs-on": "self-hosted",
             "permissions": {"contents": "read", "packages": "write"},
-            "steps": [{"name": "Build images", "run": _BUILD_STEP}],
+            "strategy": {"fail-fast": True, "matrix": {"program": [program.name for program in spec.programs]}},
+            "steps": [
+                {"uses": _CHECKOUT},
+                {
+                    "uses": _CHECKOUT,
+                    "with": {"repository": f"{ghcr_organization}/pravah-pipeline", "ref": pipeline_revision, "path": "pipeline"},
+                },
+                {"uses": _SETUP_PYTHON, "with": {"python-version": "3.12"}},
+                {"run": "pip install pyyaml"},
+                {"uses": _DOWNLOAD, "with": {"name": "build-plan"}},
+                {
+                    "id": "prepare",
+                    "env": {"PRAVAH_PROGRAM": "${{ matrix.program }}", "GITHUB_TOKEN": "${{ github.token }}"},
+                    "run": "python pipeline/scripts/build_job.py prepare",
+                },
+                {
+                    "uses": _LOGIN,
+                    "with": {"registry": "ghcr.io", "username": "${{ github.actor }}", "password": "${{ github.token }}"},
+                },
+                {"uses": _SETUP_BUILDX},
+                {
+                    "id": "push",
+                    "uses": _BUILD_PUSH,
+                    "env": {"DOCKER_BUILD_RECORD_UPLOAD": "false"},
+                    "with": {
+                        "context": "${{ steps.prepare.outputs.context }}",
+                        "file": "${{ steps.prepare.outputs.file }}",
+                        "build-contexts": "${{ steps.prepare.outputs.build_contexts }}",
+                        "labels": "${{ steps.prepare.outputs.labels }}",
+                        "provenance": False,
+                        "sbom": False,
+                        "outputs": "type=registry,name=${{ steps.prepare.outputs.image }},push-by-digest=true,name-canonical=true,push=true",
+                    },
+                },
+                {
+                    "name": "Verify digest is readable",
+                    "run": "docker buildx imagetools inspect ${{ steps.prepare.outputs.image }}@${{ steps.push.outputs.digest }}",
+                },
+                {
+                    "env": {"PRAVAH_PROGRAM": "${{ matrix.program }}", "PRAVAH_DIGEST": "${{ steps.push.outputs.digest }}"},
+                    "run": "python pipeline/scripts/build_job.py record",
+                },
+                {
+                    "uses": _UPLOAD,
+                    "with": {
+                        "name": "build-result-${{ matrix.program }}-${{ github.run_attempt }}",
+                        "path": "${{ matrix.program }}.json",
+                        "if-no-files-found": "error",
+                        "retention-days": 1,
+                    },
+                },
+            ],
         },
         "assemble": {"with": {"product": spec.name}},
     }

@@ -1,0 +1,4 @@
+ghcr_organization: company
+allowed_targets: [docker]
+notification_channel: demo
+default_deadline_seconds: 60

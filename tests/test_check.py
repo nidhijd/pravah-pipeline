@@ -11,7 +11,7 @@ from pravah.steps import check
 
 TARGET = DockerTarget("runner")
 RELEASE = Release("1:" + "0" * 64, 1, ())
-CHECKOUT = Path("sources", "company", "pravah-demo-service")
+CHECKOUT = Path("sources", "company", "demo")
 
 
 class CheckTestCase(unittest.TestCase):

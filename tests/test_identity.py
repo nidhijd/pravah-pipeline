@@ -1,6 +1,8 @@
 import hashlib
 import unittest
 
+import support
+
 from pravah import identity
 from pravah.contracts import ImageRef, ProgramImage
 

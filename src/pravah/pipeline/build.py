@@ -12,13 +12,19 @@ from pravah.contracts import (
     FrozenRepository,
     ImageBuildResult,
     Pinned,
+    ProductName,
     ProductSpec,
     ProgramImage,
+    ProgramName,
     Rebuild,
     Release,
     RepositorySpec,
     Version,
 )
+
+
+def image_path(organization: str, product: ProductName, program: ProgramName) -> str:
+    return f"ghcr.io/{organization}/{product}/{program}"
 
 
 def freeze(request: BuildRequest, spec: ProductSpec) -> BuildPlan:
