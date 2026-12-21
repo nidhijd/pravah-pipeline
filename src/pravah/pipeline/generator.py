@@ -40,6 +40,7 @@ def render(spec: ProductSpec, pipeline_revision: GitRevision, ghcr_organization:
                     "with": {"repository": f"{ghcr_organization}/pravah-pipeline", "ref": pipeline_revision, "path": "pipeline"},
                 },
                 {"uses": _SETUP_PYTHON, "with": {"python-version": "3.12"}},
+                {"run": "pip install pyyaml"},
                 {"name": "Verify committed workflow", "run": f"python pipeline/scripts/verify_workflow.py {spec.name}"},
             ],
         },
