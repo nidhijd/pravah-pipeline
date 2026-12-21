@@ -48,6 +48,11 @@ def deploy(stage: StageSpec, release: Release, proof: PredecessorProof | None) -
     snapshot = stage_file.load(product, stage.name)
     if (done := _completed(snapshot.record, operation_id)) is not None:
         return done
+    if isinstance(snapshot.record, Applying | Restoring):
+        recover(snapshot)
+        snapshot = stage_file.load(product, stage.name)
+        if (done := _completed(snapshot.record, operation_id)) is not None:
+            return done
 
     rejected = StageResult("rejected", release.id, operation_id)
     if not isinstance(snapshot.record, Empty | Ok | Restored):
@@ -63,7 +68,7 @@ def deploy(stage: StageSpec, release: Release, proof: PredecessorProof | None) -
     starting = _release(images.image)
     pending = Pending(request_key, operation_id, "deploy", starting, release, None, target.identity, spec.revision, run_id)
     snapshot = stage_file.save(snapshot, Applying(images, pending))
-    if (failure := target.attempt(release)) is not None:
+    if (failure := _attempt(target, release)) is not None:
         log.warning("%s deploy of %s failed: %s", stage.name, release.id, failure)
         restore = dataclasses.replace(pending, restore_target=starting)
         return _restore(snapshot, restore, images, "recovered", target)
@@ -104,7 +109,28 @@ def rollback(request: RollbackRequest) -> StageResult:
 
 
 def recover(snapshot: Snapshot) -> StageResult:
-    raise NotImplementedError
+    record = snapshot.record
+    if not isinstance(record, Applying | Restoring):
+        raise ValueError(f"{snapshot.stage} is {type(record).__name__}")
+    spec = product_file.load(snapshot.product, GitRevision("HEAD"))
+    stage = next(item for item in spec.stages if item.name == snapshot.stage)
+    target = _Target(spec, stage)
+    pending = record.pending
+    if isinstance(record, Restoring):
+        return _resume(snapshot, pending, target)
+    try:
+        observed = {program.name: program.digest for program in target.deployer.inspect(stage.target).programs}
+    except DeployFailed as error:
+        return _broken(snapshot, pending, str(error))
+    if observed == _digests(pending.proposed_release.images):
+        if _attempt(target, pending.proposed_release) is None:
+            return _succeed(snapshot, pending)
+        return _restore(snapshot, dataclasses.replace(pending, restore_target=pending.starting_release), record.images, "recovered", target)
+    if observed == _digests(pending.starting_release.images):
+        if pending.starting_release.images and _attempt(target, pending.starting_release) is not None:
+            return _broken(snapshot, pending, f"{snapshot.stage} starting release failed verification")
+        return _close(snapshot, pending)
+    return _restore(snapshot, dataclasses.replace(pending, restore_target=pending.starting_release), record.images, "recovered", target)
 
 
 class _Target:
@@ -137,17 +163,56 @@ class _Target:
         return None if result.passed else result.observation
 
 
+def _attempt(target: _Target, release: Release) -> str | None:
+    try:
+        return target.attempt(release)
+    except Exception as error:
+        return str(error)
+
+
 def _restore(snapshot: Snapshot, pending: Pending, restored: StageImages, outcome: Outcome, target: _Target) -> StageResult:
     images = snapshot.record.images
     snapshot = stage_file.save(snapshot, Restoring(images, pending))
     release = pending.restore_target
-    if (failure := target.attempt(release)) is not None:
+    if release is None:
+        return _broken(snapshot, pending, f"{snapshot.stage} has no restore target")
+    if (failure := _attempt(target, release)) is not None:
         log.error("%s restore of %s failed: %s", snapshot.stage, release.id, failure)
         stage_file.save(snapshot, Broken(images, pending, _operation(pending, "broken", release.id)))
         return StageResult("broken", release.id, pending.operation_id)
     operation = _operation(pending, outcome, release.id)
     stage_file.save(snapshot, Restored(restored, operation) if release.images else Empty(restored, operation))
     return StageResult(outcome, release.id, pending.operation_id)
+
+
+def _resume(snapshot: Snapshot, pending: Pending, target: _Target) -> StageResult:
+    if pending.restore_target is None:
+        return _broken(snapshot, pending, f"{snapshot.stage} has no restore target")
+    if pending.kind == "rollback":
+        restored = StageImages(pending.restore_target.images, pending.starting_release.images, "rollback")
+        return _restore(snapshot, pending, restored, "passed", target)
+    return _restore(snapshot, pending, snapshot.record.images, "recovered", target)
+
+
+def _succeed(snapshot: Snapshot, pending: Pending) -> StageResult:
+    images = snapshot.record.images
+    if _digests(images.image) != _digests(pending.proposed_release.images):
+        images = StageImages(pending.proposed_release.images, images.image, "deploy")
+    stage_file.save(snapshot, Ok(images, _operation(pending, "passed", pending.proposed_release.id)))
+    return StageResult("passed", pending.proposed_release.id, pending.operation_id)
+
+
+def _close(snapshot: Snapshot, pending: Pending) -> StageResult:
+    operation = _operation(pending, "recovered", pending.starting_release.id)
+    record = Restored(snapshot.record.images, operation) if pending.starting_release.images else Empty(snapshot.record.images, operation)
+    stage_file.save(snapshot, record)
+    return StageResult("recovered", pending.starting_release.id, pending.operation_id)
+
+
+def _broken(snapshot: Snapshot, pending: Pending, reason: str) -> StageResult:
+    log.error("%s recovery failed: %s", snapshot.stage, reason)
+    stage_file.save(snapshot, Broken(snapshot.record.images, pending, _operation(pending, "broken", pending.proposed_release.id)))
+    return StageResult("broken", pending.proposed_release.id, pending.operation_id)
 
 
 def _unpromotable(spec: ProductSpec, stage: StageSpec, release: Release, proof: PredecessorProof | None) -> str | None:

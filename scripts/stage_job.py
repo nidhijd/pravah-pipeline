@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from pravah.adapters import git, product_file
+from pravah.adapters import git, product_file, stage_file
 from pravah.contracts import (
     CommitId,
     Digest,
@@ -44,6 +44,11 @@ def main() -> None:
     )
     spec = product_file.load(product, GitRevision("HEAD"))
     _checkout_programs(spec, release)
+    pending = getattr(stage_file.load(product, stage_name).record, "pending", None)
+    if pending is not None:
+        for saved in (pending.starting_release, pending.proposed_release, pending.restore_target):
+            if saved is not None:
+                _checkout_programs(spec, saved)
     target = next(item for item in spec.stages if item.name == stage_name)
     proof = None
     predecessor = os.environ.get("PRAVAH_PREDECESSOR_OPERATION", "")

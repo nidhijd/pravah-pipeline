@@ -6,7 +6,7 @@ from support import FakeClock, FakeDocker, add_program_checkout, enter_products
 
 from pravah import identity
 from pravah.adapters import product_file, stage_file
-from pravah.contracts import ImageRef, Ok, ProgramImage, Release, Restored, RollbackRequest
+from pravah.contracts import Applying, Empty, GitRevision, ImageRef, Ok, OperationId, Pending, ProgramImage, Release, Restored, RollbackRequest, RunId
 from pravah.pipeline import stage
 from pravah.steps import check, deploy
 
@@ -90,6 +90,64 @@ class StageTest(unittest.TestCase):
         self.assertEqual(record.images.previous_image, self.release(B).images)
         self.assertEqual(record.images.image_origin, "rollback")
         self.assertEqual(self.docker.digest(CONTAINER), A)
+
+    def test_unexpected_apply_error_restores_the_starting_list(self):
+        self.healthy = {A}
+        self.deploy(A, "first")
+        apply = deploy.DockerDeploy.apply
+
+        def fail_once(deployer, target, desired, managed):
+            if desired.images == self.release(B).images and self.docker.digest(CONTAINER) == A:
+                raise NotADirectoryError("sources/company/demo")
+            return apply(deployer, target, desired, managed)
+
+        with mock.patch.object(deploy.DockerDeploy, "apply", fail_once):
+            result = self.deploy(B, "second")
+
+        self.assertEqual(result.outcome, "recovered")
+        self.assertIsInstance(self.record(), Restored)
+        self.assertEqual(self.docker.digest(CONTAINER), A)
+
+    def test_interrupted_applying_is_closed_before_a_new_deploy(self):
+        self.healthy = {B}
+        self._leave_applying(B, "interrupted")
+
+        result = self.deploy(B, "retry")
+
+        self.assertEqual(result.outcome, "passed")
+        record = self.record()
+        self.assertIsInstance(record, Ok)
+        self.assertEqual(record.images.image, self.release(B).images)
+        self.assertEqual(self.docker.digest(CONTAINER), B)
+
+    def test_rerun_of_an_interrupted_first_deploy_closes_the_attempt(self):
+        self._leave_applying(B, "run-1")
+
+        result = self.deploy(B, "run-1")
+
+        self.assertEqual(result.outcome, "recovered")
+        self.assertIsInstance(self.record(), Empty)
+        self.assertIsNone(self.docker.digest(CONTAINER))
+
+    def _leave_applying(self, digest: str, request_key: str) -> None:
+        snapshot = stage_file.load("demo", "production")
+        spec = product_file.load("demo", "HEAD")
+        proposed = self.release(digest)
+        pending = Pending(
+            request_key,
+            OperationId(identity.operation_id_v1("demo", "production", "deploy", request_key)),
+            "deploy",
+            self.release_from(snapshot.record.images.image),
+            proposed,
+            None,
+            "docker:runner",
+            GitRevision(spec.revision),
+            RunId(request_key),
+        )
+        stage_file.save(snapshot, Applying(snapshot.record.images, pending))
+
+    def release_from(self, images):
+        return Release(identity.release_id(images), 1, images)
 
 
 if __name__ == "__main__":

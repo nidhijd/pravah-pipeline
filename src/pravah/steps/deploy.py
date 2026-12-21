@@ -82,7 +82,7 @@ class DockerDeploy:
         where = f"{program.repository} {image.settings_revision}:{program.settings}"
         try:
             content = git.run(["show", f"{image.settings_revision}:{program.settings}"], cwd=git.checkout(program.repository))
-        except git.GitError as error:
+        except (git.GitError, OSError) as error:
             raise DeployFailed(str(error)) from error
         data = yaml.safe_load(content)
         if not isinstance(data, dict) or set(data) != {"ports"} or not isinstance(data["ports"], list):
