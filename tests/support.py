@@ -9,8 +9,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-RELEASES = ROOT / "pravah-releases"
-DEMO_APP = ROOT / "demo-app"
+PRODUCTS = ROOT / "pravah-products"
+DEMO_APP = ROOT / "pravah-demo-service"
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -32,13 +32,13 @@ def new_repository(path: Path, files: dict[str, bytes]) -> str:
     return git(path, "rev-parse", "HEAD")
 
 
-def enter_releases(test: unittest.TestCase, files: dict[str, bytes] | None = None) -> Path:
-    """Makes a pravah-releases clone with an origin remote the job's working directory for this test."""
+def enter_products(test: unittest.TestCase, files: dict[str, bytes] | None = None) -> Path:
+    """Makes a pravah-products clone with an origin remote the job's working directory for this test."""
     scratch = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
     test.addCleanup(scratch.cleanup)
     root = Path(scratch.name)
     if files is None:
-        files = {name: (RELEASES / name).read_bytes() for name in ("company.yml", "products/demo.yml")}
+        files = {name: (PRODUCTS / name).read_bytes() for name in ("company.yml", "products/pravah-demo-service.yml")}
     clone = root / "clone"
     new_repository(clone, files)
     git(root, "init", "-q", "--bare", "-b", "main", "origin.git")
@@ -50,8 +50,8 @@ def enter_releases(test: unittest.TestCase, files: dict[str, bytes] | None = Non
 
 
 def add_demo_checkout(releases: Path) -> str:
-    """Checks out demo-app's settings at sources/company/demo-app and returns that commit."""
-    return new_repository(releases / "sources" / "company" / "demo-app", {"deploy/web.yml": (DEMO_APP / "deploy" / "web.yml").read_bytes()})
+    """Checks out pravah-demo-service's settings at sources/company/pravah-demo-service and returns that commit."""
+    return new_repository(releases / "sources" / "company" / "pravah-demo-service", {"deploy/web.yml": (DEMO_APP / "deploy" / "web.yml").read_bytes()})
 
 
 class FakeDocker:

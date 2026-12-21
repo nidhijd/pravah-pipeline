@@ -1,0 +1,50 @@
+name: Stage
+
+on:
+  workflow_call:
+    inputs:
+      product:
+        required: true
+        type: string
+      stage:
+        required: true
+        type: string
+      release:
+        required: true
+        type: string
+      predecessor_operation:
+        required: false
+        type: string
+        default: ""
+    outputs:
+      release:
+        value: ${{ jobs.stage.outputs.release }}
+      operation_id:
+        value: ${{ jobs.stage.outputs.operation_id }}
+
+jobs:
+  stage:
+    runs-on: self-hosted
+    outputs:
+      release: ${{ steps.stage.outputs.release }}
+      operation_id: ${{ steps.stage.outputs.operation_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: pipeline
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - id: stage
+        env:
+          PRAVAH_PRODUCT: ${{ inputs.product }}
+          PRAVAH_STAGE: ${{ inputs.stage }}
+          PRAVAH_RELEASE: ${{ inputs.release }}
+          PRAVAH_PREDECESSOR_OPERATION: ${{ inputs.predecessor_operation }}
+          PRAVAH_RUN_ID: ${{ github.run_id }}
+          PRAVAH_REQUEST_KEY: ${{ github.run_id }}
+        run: python pipeline/scripts/stage_job.py

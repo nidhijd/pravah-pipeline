@@ -25,7 +25,7 @@ COMMIT = "c" * 40
 
 class DemoAppEndToEndTest(unittest.TestCase):
     def test_live_demo_app_passes_its_health_check_for_an_assembled_release(self):
-        digest = "sha256:" + hashlib.sha256(b"demo-app web image").hexdigest()
+        digest = "sha256:" + hashlib.sha256(b"pravah-demo-service web image").hexdigest()
         plan = BuildPlan(
             request=BuildRequest("demo", "manual-run", ".github/workflows/demo.yml", None),
             product_revision="1" * 40,
@@ -33,8 +33,8 @@ class DemoAppEndToEndTest(unittest.TestCase):
             fingerprint="1:" + "2" * 64,
             workflow_revision="1" * 40,
             pipeline_revision="0" * 40,
-            programs=(ProgramSpec("web", "company/demo-app", (), "Dockerfile", "deploy/web.yml"),),
-            commits=(FrozenRepository("company/demo-app", COMMIT),),
+            programs=(ProgramSpec("web", "company/pravah-demo-service", (), "Dockerfile", "deploy/web.yml"),),
+            commits=(FrozenRepository("company/pravah-demo-service", COMMIT),),
         )
         result = ImageBuildResult("web", ImageRef("ghcr.io/company/demo/web", digest), plan.commits, COMMIT)
 

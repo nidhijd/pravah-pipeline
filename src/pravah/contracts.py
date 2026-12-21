@@ -127,12 +127,12 @@ class ProductSpec:
     repositories: tuple[RepositorySpec, ...]
     programs: tuple[ProgramSpec, ...]
     stages: tuple[StageSpec, ...]
+    pipeline_revision: GitRevision
     revision: GitRevision
 
 
 @dataclass(frozen=True)
 class CompanySettings:
-    pipeline_revision: GitRevision
     allowed_targets: tuple[Literal["docker", "vm", "kubernetes"], ...]
     ghcr_organization: str
     notification_channel: str

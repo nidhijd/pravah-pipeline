@@ -43,9 +43,8 @@ def raw(product: ProductName, revision: GitRevision) -> bytes:
     return git.run(["show", f"{revision}:products/{_name(product, 'product')}.yml"])
 
 
-def load(product: ProductName, revision: GitRevision) -> ProductSpec:
-    resolved = _resolve(revision)
-    data = _fields(yaml.safe_load(raw(product, resolved)), "product file", {"product", "repositories", "programs", "stages"})
+def parse(product: ProductName, content: bytes, revision: GitRevision) -> ProductSpec:
+    data = _fields(yaml.safe_load(content), "product file", {"product", "pipeline_revision", "repositories", "programs", "stages"})
     if _name(data["product"], "product") != product:
         raise ValueError(f"products/{product}.yml names product {data['product']!r}")
 
@@ -60,27 +59,42 @@ def load(product: ProductName, revision: GitRevision) -> ProductSpec:
     stages = tuple(_stage(item, f"stages[{i}]", program_names) for i, item in enumerate(_list(data["stages"], "stages", nonempty=True)))
     _unique([s.name for s in stages], "stage")
 
-    return ProductSpec(ProductName(product), repositories, programs, stages, resolved)
+    return ProductSpec(
+        ProductName(product),
+        repositories,
+        programs,
+        stages,
+        GitRevision(_match(_COMMIT, data["pipeline_revision"], "product file.pipeline_revision")),
+        revision,
+    )
 
 
-def load_company(revision: GitRevision) -> CompanySettings:
+def load(product: ProductName, revision: GitRevision) -> ProductSpec:
     resolved = _resolve(revision)
+    return parse(product, raw(product, resolved), resolved)
+
+
+def parse_company(content: bytes, revision: GitRevision) -> CompanySettings:
     where = "company.yml"
     data = _fields(
-        yaml.safe_load(git.run(["show", f"{resolved}:company.yml"])),
+        yaml.safe_load(content),
         where,
-        {"pipeline_revision", "allowed_targets", "ghcr_organization", "notification_channel", "default_deadline_seconds"},
+        {"allowed_targets", "ghcr_organization", "notification_channel", "default_deadline_seconds"},
     )
     targets = [_one_of(item, _TARGETS, f"{where}.allowed_targets") for item in _list(data["allowed_targets"], f"{where}.allowed_targets", nonempty=True)]
     _unique(targets, "allowed target")
     return CompanySettings(
-        pipeline_revision=GitRevision(_match(_COMMIT, data["pipeline_revision"], f"{where}.pipeline_revision")),
         allowed_targets=tuple(targets),
         ghcr_organization=_match(_ORGANIZATION, data["ghcr_organization"], f"{where}.ghcr_organization"),
         notification_channel=_string(data["notification_channel"], f"{where}.notification_channel"),
         default_deadline_seconds=_positive(data["default_deadline_seconds"], f"{where}.default_deadline_seconds"),
-        revision=resolved,
+        revision=revision,
     )
+
+
+def load_company(revision: GitRevision) -> CompanySettings:
+    resolved = _resolve(revision)
+    return parse_company(git.run(["show", f"{resolved}:company.yml"]), resolved)
 
 
 def _resolve(revision: GitRevision) -> GitRevision:

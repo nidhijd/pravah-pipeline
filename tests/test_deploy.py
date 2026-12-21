@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from support import FakeDocker, add_demo_checkout, enter_releases
+from support import FakeDocker, add_demo_checkout, enter_products
 
 from pravah.contracts import (
     DockerTarget,
@@ -17,12 +17,12 @@ from pravah.contracts import (
 from pravah.steps import deploy
 
 DIGEST = "sha256:" + "c" * 64
-WEB = ProgramSpec("web", "company/demo-app", (), "Dockerfile", "deploy/web.yml")
+WEB = ProgramSpec("web", "company/pravah-demo-service", (), "Dockerfile", "deploy/web.yml")
 
 
 class DockerDeployTest(unittest.TestCase):
     def test_apply_runs_the_platform_named_container_from_the_digest(self):
-        revision = add_demo_checkout(enter_releases(self))
+        revision = add_demo_checkout(enter_products(self))
         docker = FakeDocker()
         release = Release("1:" + "0" * 64, 1, (ProgramImage("web", ImageRef("ghcr.io/company/demo/web", DIGEST), revision),))
 

@@ -8,6 +8,8 @@ import yaml
 from pravah.contracts import GitRevision, ProductName, ProductSpec, Workflow, WorkflowJob
 
 _BUILD_STEP = 'echo "docker/build-push-action is not pinned to a commit, so this job cannot build images yet."; exit 1'
+_CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
+_SETUP_PYTHON = "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"  # v7.1.0
 
 
 def workflow_path(product: ProductName) -> str:
@@ -19,13 +21,30 @@ def render(spec: ProductSpec, pipeline_revision: GitRevision, ghcr_organization:
         return f"{ghcr_organization}/pravah-pipeline/.github/workflows/{name}.yml@{pipeline_revision}"
 
     jobs = [
-        WorkflowJob("freeze", (), shared("freeze"), None),
+        WorkflowJob("validate", (), None, None),
+        WorkflowJob("freeze", ("validate",), shared("freeze"), None),
         WorkflowJob("build", ("freeze",), None, None),
         WorkflowJob("assemble", ("build",), shared("assemble"), None),
     ]
     extras: dict[str, dict[str, Any]] = {
+        "validate": {
+            "runs-on": "ubuntu-latest",
+            "steps": [
+                {"uses": _CHECKOUT},
+                {
+                    "uses": _CHECKOUT,
+                    "with": {"repository": f"{ghcr_organization}/pravah-pipeline", "ref": pipeline_revision, "path": "pipeline"},
+                },
+                {"uses": _SETUP_PYTHON, "with": {"python-version": "3.12"}},
+                {"name": "Verify committed workflow", "run": f"python pipeline/scripts/verify_workflow.py {spec.name}"},
+            ],
+        },
         "freeze": {"with": {"product": spec.name, "repository": "${{ inputs.repository }}", "commit": "${{ inputs.commit }}"}},
-        "build": {"runs-on": "self-hosted", "steps": [{"name": "Build images", "run": _BUILD_STEP}]},
+        "build": {
+            "runs-on": "self-hosted",
+            "permissions": {"contents": "read", "packages": "write"},
+            "steps": [{"name": "Build images", "run": _BUILD_STEP}],
+        },
         "assemble": {"with": {"product": spec.name}},
     }
     previous = "assemble"

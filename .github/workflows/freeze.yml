@@ -1,0 +1,48 @@
+name: Freeze
+
+on:
+  workflow_call:
+    inputs:
+      product:
+        required: true
+        type: string
+      repository:
+        required: false
+        type: string
+        default: ""
+      commit:
+        required: false
+        type: string
+        default: ""
+    outputs:
+      plan:
+        value: ${{ jobs.freeze.outputs.plan }}
+
+jobs:
+  freeze:
+    runs-on: ubuntu-latest
+    outputs:
+      plan: ${{ steps.freeze.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: pipeline
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - id: freeze
+        env:
+          PRAVAH_PRODUCT: ${{ inputs.product }}
+          PRAVAH_REPOSITORY: ${{ inputs.repository }}
+          PRAVAH_COMMIT: ${{ inputs.commit }}
+          PRAVAH_RUN_ID: ${{ github.run_id }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python pipeline/scripts/freeze_job.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: build-plan
+          path: build-plan.json

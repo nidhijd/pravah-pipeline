@@ -27,14 +27,14 @@ def freeze(request: BuildRequest, spec: ProductSpec) -> BuildPlan:
         raise ValueError(f"{triggering.repository} does not rebuild {spec.name}")
     company = product_file.load_company(spec.revision)
     commits = tuple(FrozenRepository(r.name, _select(r, triggering)) for r in spec.repositories)
-    fingerprint = identity.fingerprint_v1(company.pipeline_revision, company.ghcr_organization, product_file.raw(spec.name, spec.revision), commits)
+    fingerprint = identity.fingerprint_v1(spec.pipeline_revision, company.ghcr_organization, product_file.raw(spec.name, spec.revision), commits)
     return BuildPlan(
         request=request,
         product_revision=spec.revision,
         company_revision=company.revision,
         fingerprint=fingerprint,
         workflow_revision=spec.revision,
-        pipeline_revision=company.pipeline_revision,
+        pipeline_revision=spec.pipeline_revision,
         programs=spec.programs,
         commits=commits,
     )

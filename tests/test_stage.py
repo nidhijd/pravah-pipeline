@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest import mock
 
-from support import FakeClock, FakeDocker, add_demo_checkout, enter_releases
+from support import FakeClock, FakeDocker, add_demo_checkout, enter_products
 
 from pravah import identity
 from pravah.adapters import product_file, stage_file
@@ -12,12 +12,12 @@ from pravah.steps import check, deploy
 
 A = "sha256:" + "a" * 64
 B = "sha256:" + "b" * 64
-CONTAINER = "demo-production-web"
+CONTAINER = "pravah-demo-service-production-web"
 
 
 class StageTest(unittest.TestCase):
     def setUp(self):
-        self.revision = add_demo_checkout(enter_releases(self))
+        self.revision = add_demo_checkout(enter_products(self))
         self.docker = FakeDocker()
         self.clock = FakeClock()
         self.healthy: set[str] = set()
@@ -26,12 +26,12 @@ class StageTest(unittest.TestCase):
             mock.patch.object(check, "_now", self.clock.now),
             mock.patch.object(check, "_sleep", self.clock.sleep),
             mock.patch.object(check, "_http_get", lambda address, timeout: 200 if self.docker.digest(CONTAINER) in self.healthy else 500),
-            mock.patch.dict(os.environ, {"PRAVAH_PRODUCT": "demo", "PRAVAH_RUN_ID": "run-1"}),
+            mock.patch.dict(os.environ, {"PRAVAH_PRODUCT": "pravah-demo-service", "PRAVAH_RUN_ID": "run-1"}),
         )
         for fake in fakes:
             fake.start()
             self.addCleanup(fake.stop)
-        self.production = product_file.load("demo", "HEAD").stages[0]
+        self.production = product_file.load("pravah-demo-service", "HEAD").stages[0]
 
     def release(self, digest: str) -> Release:
         images = (ProgramImage("web", ImageRef("ghcr.io/company/demo/web", digest), self.revision),)
@@ -42,7 +42,7 @@ class StageTest(unittest.TestCase):
             return stage.deploy(self.production, self.release(digest), None)
 
     def record(self):
-        return stage_file.load("demo", "production").record
+        return stage_file.load("pravah-demo-service", "production").record
 
     def test_successful_deploy_moves_the_old_list_to_previous(self):
         self.healthy = {A, B}
@@ -76,7 +76,7 @@ class StageTest(unittest.TestCase):
         self.healthy = {A, B}
         self.deploy(A, "first")
         self.deploy(B, "second")
-        request = RollbackRequest("demo", "production", self.release(B).id, "rollback-run-1")
+        request = RollbackRequest("pravah-demo-service", "production", self.release(B).id, "rollback-run-1")
 
         first = stage.rollback(request)
         commands = len(self.docker.commands)
