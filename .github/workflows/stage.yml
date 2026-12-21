@@ -47,4 +47,5 @@ jobs:
           PRAVAH_PREDECESSOR_OPERATION: ${{ inputs.predecessor_operation }}
           PRAVAH_RUN_ID: ${{ github.run_id }}
           PRAVAH_REQUEST_KEY: ${{ github.run_id }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: python pipeline/scripts/stage_job.py
