@@ -28,7 +28,7 @@ Pravah follows these principles:
 - Run jobs on a company computer. That computer holds the server login key and the kubeconfig.
 - Deploy by image digest and keep every published image.
 
-The [decisions](#v1-decisions-and-reasons) record the v1 choices. Later items stay in [future work](#v2-and-future-work).
+The [decisions](#v1-decisions-and-reasons) record the v1 choices. Later items stay in [future work](#v2-and-future-work). Controls that GitHub Team already provides are listed in [GitHub Team plan features](#github-team-plan-features).
 
 ## Onboard a new application
 
@@ -429,6 +429,75 @@ These are tests for the implementation, not results from a deployed system.
 | Support Docker, containerized VM services, and Kubernetes in v1. | The same image works on every target. Only the Deploy implementation changes. |
 | Keep all private images and use company runners. | Retention protects rollback references. Existing hardware avoids hosted compute charges. Pull access and runner availability remain operational dependencies. |
 
+## GitHub Team plan features
+
+This section lists controls that [GitHub Team](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) already provides for a private repository. Pravah does not implement these controls. Version 1 still assumes GitHub Free. The controls become available when the organization uses GitHub Team.
+
+[Repository rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) are available on private repositories with GitHub Team. A ruleset is a named set of rules for a branch or a tag. On GitHub Team, each repository gets its own rulesets. A ruleset that covers many repositories from the organization settings is an Enterprise feature.
+
+### Require a pull request, and block force pushes
+
+These are two separate rules on a branch ruleset. Both are GitHub Team features for a private repository. See [available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets).
+
+- [Require a pull request before merging](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-a-pull-request-before-merging) means a change reaches `main` only through a pull request. Opening the pull request is enough for this rule alone. The pull request does not need an approval unless a second setting asks for one.
+- [Block force pushes](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#block-force-pushes) means GitHub rejects a push that rewrites commits already on `main`. This rule is on by default when a ruleset is created.
+
+```mermaid
+flowchart TB
+  direct["Direct push to main"] --> rejectDirect["GitHub rejects the push"]
+  force["Force push to main"] --> rejectForce["GitHub rejects the push"]
+  pr["Open a pull request"] --> merge["Merge to main"]
+```
+
+### Features GitHub Team provides
+
+| Feature | What GitHub does | Where Pravah can use it |
+| --- | --- | --- |
+| [Require a pull request before merging](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-a-pull-request-before-merging) | A change reaches the branch only through a pull request. | `main` on each code repository, on `pravah-pipeline`, and on `pravah-products`. |
+| [Require approving reviews](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-a-pull-request-before-merging) | The pull request needs a set number of approvals before merge. A review from a named team can be required. | A code change, a product-file change, and a workflow change. |
+| [Code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) | A `CODEOWNERS` file names the person or team for a path. GitHub requests that review. A ruleset can require the owner's approval before merge. | The product team owns `products/<product>.yml`. The platform team owns `pravah-pipeline` and the generated workflow. |
+| [Require status checks to pass](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging) | The pull request cannot merge until the named checks pass. | Require the repository tests on a code repository. Require `validate.yml` on `pravah-products`. |
+| [Block force pushes](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#block-force-pushes) | GitHub rejects a push that rewrites branch history. | `main` on every Pravah repository. |
+| [Restrict deletions](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#restrict-deletions) | Only an actor on the bypass list can delete the branch or tag. | `main`, and tags named `sha-<commit>`. |
+| [Restrict updates](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#restrict-updates) on a tag | Only an actor on the bypass list can move a matching tag. | Tags named `sha-<commit>` can be created and cannot be moved. |
+| [Deployment branches](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags) | A job that names an environment runs only when the workflow ref matches the allowed branch. | Allow only `main` to deploy a stage. |
+| [Environment secrets](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#environment-secrets) and [environment variables](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#environment-variables) | A job can read the secret or variable only when it names that environment. | Available on a private repository. Version 1 still keeps the server login key and the kubeconfig on the deploy computer. |
+| [Organization secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets#creating-secrets-for-an-organization) | One secret can be shared with selected private repositories. | Available on GitHub Team. A private repository on GitHub Free cannot read an organization secret. |
+| [Push rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#creating-a-push-ruleset) | A push can be rejected by file path, file size, or file extension. | Available on a private repository. A path rule on `deployments/` is usable only after the stage job is allowed to push that path. |
+
+The next diagram shows the rules Pravah would turn on. GitHub does not turn these rules on by itself.
+
+```mermaid
+flowchart TB
+  subgraph code["Code repository"]
+    codeMain["main: pull request, review, tests, no force push"]
+    tags["sha- tags: create allowed, move and delete blocked"]
+  end
+  subgraph pipeline["pravah-pipeline"]
+    pipeMain["main: pull request, platform review, no force push"]
+  end
+  subgraph products["pravah-products"]
+    human["Product file and workflow: pull request, owner review, validate.yml"]
+    stageWrite["Stage job writes deployments/product/stage.yml"]
+  end
+  codeMain --> publish["Publish sha- tag"]
+  publish --> tags
+  human --> generate["Generated workflow on main"]
+  generate --> deploy["Stage job names the environment"]
+  deploy --> branch["Environment allows only main"]
+  branch --> stageWrite
+```
+
+### Writes that a pull request rule would block
+
+The stage job commits `deployments/<product>/<stage>.yml` directly to `main`. The publish job creates the `sha-<commit>` tag directly. [Require a pull request before merging](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-a-pull-request-before-merging) rejects a direct push. Turn that rule on for `pravah-products` only after the stage writer is allowed to push the stage record. Protect `sha-` tags with restrict updates and restrict deletions. Leave tag creation allowed, so the publish job can still create the tag.
+
+A ruleset can name a [bypass](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#granting-bypass-permissions-for-your-branch-or-tag-ruleset) actor: a role, a team, or a GitHub App. The bypass list is part of the lock. If repository admins can bypass the rule, the lock is only as strong as that admin list.
+
+### Not included on GitHub Team
+
+These controls are not GitHub Team features for a private repository. [Environment protection rules](https://github.com/pricing) on a private repository require Enterprise. That includes a required reviewer on a stage, a wait timer, and a custom deployment protection rule. See [deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-protection-rules).
+
 ## V2 and future work
 
 ### V2 priority: asynchronous manual approval
@@ -442,8 +511,8 @@ Explore an approval request in [GitHub Issues](https://docs.github.com/en/action
 | Item | Why deferred | Potential direction |
 | --- | --- | --- |
 | Independent second approver | V1 has no human approval boundary. A recorded actor alone does not prove independence. | Require a named approver distinct from the merger or requester. Evaluate enforcement with the approval design. |
-| Review before testing or building | A workflow editor can remove this check on the current plan. | Check `main` membership and an approving PR before publication and release work, including manual starts. |
-| Lock that a workflow editor cannot remove | Private [protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) require a different plan. A separate policy service adds operational work. | Use enforced repository rules or a separately controlled checker that a workflow cannot bypass to deploy. |
+| Review before testing or building | A workflow editor can remove this check on the current plan. | Check `main` membership and an approving PR before publication and release work, including manual starts. On GitHub Team, a required pull request review can enforce the review before merge. See [GitHub Team plan features](#github-team-plan-features). |
+| Lock that a workflow editor cannot remove | Private [protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) require a different plan. A separate policy service adds operational work. | Use enforced repository rules or a separately controlled checker that a workflow cannot bypass to deploy. GitHub Team can protect `main` on a private repository. See [GitHub Team plan features](#github-team-plan-features). |
 | Image retention | Deleting a referenced digest breaks restart or recovery. V1 favors availability. | Consider the latest 10 distinct versions per program image plus all current, previous, pending, and active build references. Skip cleanup if any reference is unreadable. |
 | Emergency deployment | V1 deploys the release assembled in that run, and it deploys the stages in order. A chosen digest skips the checks of the earlier stages. The right to make that choice belongs with the later approval work. | Add a manual workflow that names one stage and one digest for every program that stage runs. Verify the digests in GHCR, then deploy and record the complete list through the existing stage path. Leave every later stage unchanged. |
 | Outside alarm starts rollback | An alarm may be delayed or refer to a superseded release. V1 checks only during deployment. | Authenticate Grafana, Prometheus Alertmanager, Datadog, PagerDuty, or Uptime Kuma events. Pass product, stage, expected release ID, and alarm link to the same guarded rollback path. |

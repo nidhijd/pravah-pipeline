@@ -22,6 +22,7 @@ _COMMIT = re.compile(r"[0-9a-f]{40}")
 
 def main() -> None:
     publication = _publication(json.loads(os.environ["PRAVAH_PUBLICATION"]))
+    _verify_published(publication.version)
     products = product_file.load_all(GitRevision("HEAD"))
     requests = routing.affected(publication, products)
     if not requests:
@@ -44,6 +45,35 @@ def _publication(data: dict) -> Publication:
         raise SystemExit("run_id is required")
     version = Version(RepositoryName(repository), CommitId(commit), f"sha-{commit}")
     return Publication(version, RunId(str(run_id)))
+
+
+def _verify_published(version: Version) -> None:
+    repository = version.repository
+    commit = version.commit
+    tag = version.tag
+    commit_result = subprocess.run(
+        ["gh", "api", f"repos/{repository}/commits/{commit}"],
+        capture_output=True,
+        text=True,
+    )
+    if commit_result.returncode != 0:
+        raise SystemExit(
+            f"{repository} has no commit {commit}. "
+            "Use the application merge commit from its Publish workflow, not a third-party Actions pin SHA."
+        )
+    tag_result = subprocess.run(
+        ["gh", "api", f"repos/{repository}/git/matching-refs/tags/{tag}"],
+        capture_output=True,
+        text=True,
+    )
+    if tag_result.returncode != 0:
+        raise SystemExit(f"could not read tags for {repository}: {tag_result.stderr.strip()}")
+    refs = json.loads(tag_result.stdout)
+    if not refs:
+        raise SystemExit(
+            f"{repository} is not published at {commit}: missing tag {tag}. "
+            "Merge to the application main branch and wait for Publish to push the sha- tag."
+        )
 
 
 def _dispatch(request) -> None:
