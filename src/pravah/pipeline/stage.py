@@ -71,7 +71,7 @@ def deploy(stage: StageSpec, release: Release, proof: PredecessorProof | None) -
     if (failure := _attempt(target, release)) is not None:
         log.warning("%s deploy of %s failed: %s", stage.name, release.id, failure)
         restore = dataclasses.replace(pending, restore_target=starting)
-        return _restore(snapshot, restore, images, "recovered", target)
+        return _restore(snapshot, restore, images, "recovered", target, detail=failure)
     if _digests(images.image) != _digests(release.images):
         images = StageImages(release.images, images.image, "deploy")
     stage_file.save(snapshot, Ok(images, _operation(pending, "passed", release.id)))
@@ -123,9 +123,16 @@ def recover(snapshot: Snapshot) -> StageResult:
     except DeployFailed as error:
         return _broken(snapshot, pending, str(error))
     if observed == _digests(pending.proposed_release.images):
-        if _attempt(target, pending.proposed_release) is None:
+        if (failure := _attempt(target, pending.proposed_release)) is None:
             return _succeed(snapshot, pending)
-        return _restore(snapshot, dataclasses.replace(pending, restore_target=pending.starting_release), record.images, "recovered", target)
+        return _restore(
+            snapshot,
+            dataclasses.replace(pending, restore_target=pending.starting_release),
+            record.images,
+            "recovered",
+            target,
+            detail=failure,
+        )
     if observed == _digests(pending.starting_release.images):
         if pending.starting_release.images and _attempt(target, pending.starting_release) is not None:
             return _broken(snapshot, pending, f"{snapshot.stage} starting release failed verification")
@@ -170,7 +177,7 @@ def _attempt(target: _Target, release: Release) -> str | None:
         return str(error)
 
 
-def _restore(snapshot: Snapshot, pending: Pending, restored: StageImages, outcome: Outcome, target: _Target) -> StageResult:
+def _restore(snapshot: Snapshot, pending: Pending, restored: StageImages, outcome: Outcome, target: _Target, *, detail: str = "") -> StageResult:
     images = snapshot.record.images
     snapshot = stage_file.save(snapshot, Restoring(images, pending))
     release = pending.restore_target
@@ -179,10 +186,10 @@ def _restore(snapshot: Snapshot, pending: Pending, restored: StageImages, outcom
     if (failure := _attempt(target, release)) is not None:
         log.error("%s restore of %s failed: %s", snapshot.stage, release.id, failure)
         stage_file.save(snapshot, Broken(images, pending, _operation(pending, "broken", release.id)))
-        return StageResult("broken", release.id, pending.operation_id)
+        return StageResult("broken", release.id, pending.operation_id, failure)
     operation = _operation(pending, outcome, release.id)
     stage_file.save(snapshot, Restored(restored, operation) if release.images else Empty(restored, operation))
-    return StageResult(outcome, release.id, pending.operation_id)
+    return StageResult(outcome, release.id, pending.operation_id, detail)
 
 
 def _resume(snapshot: Snapshot, pending: Pending, target: _Target) -> StageResult:
@@ -212,7 +219,7 @@ def _close(snapshot: Snapshot, pending: Pending) -> StageResult:
 def _broken(snapshot: Snapshot, pending: Pending, reason: str) -> StageResult:
     log.error("%s recovery failed: %s", snapshot.stage, reason)
     stage_file.save(snapshot, Broken(snapshot.record.images, pending, _operation(pending, "broken", pending.proposed_release.id)))
-    return StageResult("broken", pending.proposed_release.id, pending.operation_id)
+    return StageResult("broken", pending.proposed_release.id, pending.operation_id, reason)
 
 
 def _unpromotable(spec: ProductSpec, stage: StageSpec, release: Release, proof: PredecessorProof | None) -> str | None:
@@ -239,7 +246,7 @@ def _completed(record: StageRecord, operation_id: str) -> StageResult | None:
 
 def _reject(result: StageResult, reason: str) -> StageResult:
     log.warning("rejected: %s", reason)
-    return result
+    return StageResult(result.outcome, result.release_id, result.operation_id, reason)
 
 
 def _operation(pending: Pending, outcome: Outcome, release_id: ReleaseId) -> CompletedOperation:

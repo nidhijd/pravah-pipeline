@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from pravah import summary
+from pravah import notify, summary
 from pravah.adapters import git, product_file, stage_file
 from pravah.contracts import (
     CommitId,
@@ -63,7 +63,31 @@ def main() -> None:
     _write_summary(product, stage_name, release.id, result)
     print(result.outcome, result.release_id, result.operation_id)
     if result.outcome != "passed":
+        _notify_stage_failure(product, stage_name, result)
         raise SystemExit(1)
+
+
+def _notify_stage_failure(product: ProductName, stage_name: str, result) -> None:
+    company = product_file.load_company(GitRevision("HEAD"))
+    step = "validation" if result.outcome == "rejected" else "deploy"
+    reason = result.detail or result.outcome
+    status = notify.alert_failure(
+        company.notification_channel,
+        product=str(product),
+        stage=stage_name,
+        step=step,
+        reason=reason,
+    )
+    channel = company.notification_channel
+    if status == "skipped_no_webhook":
+        print(
+            f"::notice title=Failure notification skipped::"
+            f"No webhook for notification_channel `{channel}`. "
+            f"Set repository secret `PRAVAH_NOTIFICATION_WEBHOOK`, runner env "
+            f"PRAVAH_NOTIFICATION_WEBHOOK_{channel.upper().replace('-', '_')}, or PRAVAH_NOTIFICATION_WEBHOOK."
+        )
+    elif status == "failed":
+        print(f"::warning title=Failure notification failed::Webhook for `{channel}` returned an error.")
 
 
 def _write_summary(product: ProductName, stage_name: str, release_id: str, result) -> None:
@@ -76,6 +100,8 @@ def _write_summary(product: ProductName, stage_name: str, release_id: str, resul
         f"- Proposed release: `{release_id}`",
         f"- Operation: `{result.operation_id}`",
     ]
+    if result.detail:
+        lines.append(f"- Detail: {result.detail}")
     current = summary.current_run_line()
     if current:
         lines.append(current)

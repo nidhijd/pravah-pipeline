@@ -65,6 +65,7 @@ class StageTest(unittest.TestCase):
         result = self.deploy(B, "second")
 
         self.assertEqual(result.outcome, "recovered")
+        self.assertTrue(result.detail)
         self.assertEqual(result.release_id, self.release(A).id)
         record = self.record()
         self.assertIsInstance(record, Restored)

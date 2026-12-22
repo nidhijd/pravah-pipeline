@@ -66,6 +66,43 @@ class StageJobTest(unittest.TestCase):
         self.assertIn("`passed`", written)
         self.assertIn("`op-1`", written)
 
+    def test_stage_failure_notifies_before_exiting(self):
+        enter_products(self)
+        release = {
+            "id": "1:" + "0" * 64,
+            "id_version": 1,
+            "images": [
+                {
+                    "name": "web",
+                    "path": "ghcr.io/company/demo/web",
+                    "digest": "sha256:" + "a" * 64,
+                    "settings_revision": "abc",
+                }
+            ],
+        }
+        os.environ.update(
+            {
+                "PRAVAH_PRODUCT": "demo",
+                "PRAVAH_STAGE": "production",
+                "PRAVAH_RELEASE": json.dumps(release),
+                "PRAVAH_RUN_ID": "run-1",
+                "PRAVAH_REQUEST_KEY": "run-1",
+            }
+        )
+        self.addCleanup(lambda: [os.environ.pop(name, None) for name in ("PRAVAH_PRODUCT", "PRAVAH_STAGE", "PRAVAH_RELEASE", "PRAVAH_RUN_ID", "PRAVAH_REQUEST_KEY")])
+
+        failed = StageResult("recovered", release["id"], "op-1", "check failed")
+        module = _stage_job()
+        with mock.patch.object(module, "_checkout_programs"):
+            with mock.patch("pravah.pipeline.stage.deploy", return_value=failed):
+                with mock.patch("pravah.notify.alert_failure", return_value="sent") as alert:
+                    with self.assertRaises(SystemExit) as error:
+                        module.main()
+                    self.assertEqual(error.exception.code, 1)
+        alert.assert_called_once()
+        self.assertEqual(alert.call_args.kwargs["step"], "deploy")
+        self.assertEqual(alert.call_args.kwargs["reason"], "check failed")
+
 
 if __name__ == "__main__":
     unittest.main()

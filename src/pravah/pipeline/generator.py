@@ -112,8 +112,38 @@ def render(spec: ProductSpec, pipeline_revision: GitRevision, ghcr_organization:
         inputs = {"product": spec.name, "stage": stage.name, "release": f"${{{{ needs.{previous}.outputs.release }}}}"}
         if previous != "assemble":
             inputs["predecessor_operation"] = f"${{{{ needs.{previous}.outputs.operation_id }}}}"
-        extras[job_id] = {"name": stage.name, "permissions": {"contents": "write"}, "with": inputs}
+        extras[job_id] = {"name": stage.name, "permissions": {"contents": "write"}, "with": inputs, "secrets": "inherit"}
         previous = job_id
+
+    notify_needs = tuple(job.job_id for job in jobs)
+    jobs.append(WorkflowJob("notify-failure", notify_needs, None, None))
+    extras["notify-failure"] = {
+        "if": "${{ failure() }}",
+        "needs": list(notify_needs),
+        "runs-on": "self-hosted",
+        "steps": [
+            {"uses": _CHECKOUT},
+            {
+                "uses": _CHECKOUT,
+                "with": {
+                    "repository": f"{ghcr_organization}/pravah-pipeline",
+                    "ref": pipeline_revision,
+                    "path": "pipeline",
+                },
+            },
+            {"uses": _SETUP_PYTHON, "with": {"python-version": "3.12"}},
+            {
+                "env": {
+                    "PRAVAH_PRODUCT": spec.name,
+                    "PRAVAH_NOTIFICATION_WEBHOOK": "${{ secrets.PRAVAH_NOTIFICATION_WEBHOOK }}",
+                },
+                "run": (
+                    "python pipeline/scripts/notify_failure.py "
+                    f"--step pipeline --reason \"Product release failed; inspect the failed job in this workflow run.\""
+                ),
+            },
+        ],
+    }
 
     document = {
         "name": spec.name,

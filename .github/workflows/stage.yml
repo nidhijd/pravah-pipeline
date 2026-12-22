@@ -16,6 +16,9 @@ on:
         required: false
         type: string
         default: ""
+    secrets:
+      PRAVAH_NOTIFICATION_WEBHOOK:
+        required: false
     outputs:
       release:
         value: ${{ jobs.stage.outputs.release }}
@@ -48,4 +51,5 @@ jobs:
           PRAVAH_RUN_ID: ${{ github.run_id }}
           PRAVAH_REQUEST_KEY: ${{ github.run_id }}
           GITHUB_TOKEN: ${{ github.token }}
+          PRAVAH_NOTIFICATION_WEBHOOK: ${{ secrets.PRAVAH_NOTIFICATION_WEBHOOK }}
         run: python pipeline/scripts/stage_job.py

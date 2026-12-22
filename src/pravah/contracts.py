@@ -298,6 +298,7 @@ class StageResult:
     outcome: Outcome
     release_id: ReleaseId
     operation_id: OperationId
+    detail: str = ""
 
 
 @dataclass(frozen=True)

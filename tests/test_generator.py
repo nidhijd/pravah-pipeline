@@ -19,6 +19,17 @@ class GeneratorTest(unittest.TestCase):
         self.assertIn("pip install pyyaml", runs)
         self.assertLess(runs.index("pip install pyyaml"), runs.index("python pipeline/scripts/verify_workflow.py demo"))
 
+        notify = workflow["jobs"]["notify-failure"]
+        self.assertEqual(notify["if"], "${{ failure() }}")
+        self.assertEqual(notify["runs-on"], "self-hosted")
+        notify_run = next(step["run"] for step in notify["steps"] if "notify_failure.py" in step.get("run", ""))
+        self.assertIn("notify_failure.py", notify_run)
+        notify_env = next(step["env"] for step in notify["steps"] if "notify_failure.py" in step.get("run", ""))
+        self.assertIn("PRAVAH_NOTIFICATION_WEBHOOK", notify_env)
+
+        stage = workflow["jobs"]["stage-production"]
+        self.assertEqual(stage["secrets"], "inherit")
+
 
 if __name__ == "__main__":
     unittest.main()
