@@ -68,12 +68,13 @@ def render(spec: ProductSpec, pipeline_revision: GitRevision, ghcr_organization:
                     "uses": _LOGIN,
                     "with": {"registry": "ghcr.io", "username": "${{ github.actor }}", "password": "${{ github.token }}"},
                 },
-                {"uses": _SETUP_BUILDX},
+                {"id": "buildx", "uses": _SETUP_BUILDX},
                 {
                     "id": "push",
                     "uses": _BUILD_PUSH,
                     "env": {"DOCKER_BUILD_RECORD_UPLOAD": "false"},
                     "with": {
+                        "builder": "${{ steps.buildx.outputs.name }}",
                         "context": "${{ steps.prepare.outputs.context }}",
                         "file": "${{ steps.prepare.outputs.file }}",
                         "build-contexts": "${{ steps.prepare.outputs.build_contexts }}",

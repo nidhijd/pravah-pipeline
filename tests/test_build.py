@@ -37,8 +37,12 @@ class BuildJobTest(unittest.TestCase):
         self.assertEqual(build["runs-on"], "self-hosted")
         uses = [step.get("uses", "") for step in build["steps"]]
         self.assertTrue(any(item.startswith("docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550") for item in uses))
+        self.assertTrue(any(item.startswith("docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c") for item in uses))
         self.assertTrue(any(item.startswith("docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc") for item in uses))
+        setup = next(step for step in build["steps"] if step.get("id") == "buildx")
+        self.assertTrue(setup["uses"].startswith("docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c"))
         push = next(step for step in build["steps"] if step.get("id") == "push")
+        self.assertEqual(push["with"]["builder"], "${{ steps.buildx.outputs.name }}")
         self.assertIn("push-by-digest=true", push["with"]["outputs"])
         self.assertEqual(push["with"]["context"], "${{ steps.prepare.outputs.context }}")
         self.assertEqual(push["with"]["file"], "${{ steps.prepare.outputs.file }}")
