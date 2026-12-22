@@ -74,6 +74,17 @@ def load(product: ProductName, revision: GitRevision) -> ProductSpec:
     return parse(product, raw(product, resolved), resolved)
 
 
+def load_all(revision: GitRevision) -> tuple[ProductSpec, ...]:
+    resolved = _resolve(revision)
+    paths = git.text(["ls-tree", "-r", "--name-only", resolved, "products"]).splitlines()
+    names = sorted(
+        ProductName(path.rsplit("/", 1)[-1].removesuffix(".yml"))
+        for path in paths
+        if path.endswith(".yml") and not path.endswith("/.gitkeep")
+    )
+    return tuple(load(name, resolved) for name in names)
+
+
 def parse_company(content: bytes, revision: GitRevision) -> CompanySettings:
     where = "company.yml"
     data = _fields(
