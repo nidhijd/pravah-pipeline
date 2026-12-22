@@ -23,7 +23,7 @@ class ProductFileTest(unittest.TestCase):
         self.assertEqual(spec.programs, (ProgramSpec("web", "company/demo", (), "Dockerfile", "deploy/web.yml"),))
         self.assertEqual(
             spec.stages,
-            (DockerStage("production", DockerTarget("runner"), (HealthCheck("http://127.0.0.1:8080/health", 200, 10),), 60),),
+            (DockerStage("production", DockerTarget("runner"), (HealthCheck("http://127.0.0.1:8080/health", 200, 10),), 60, ()),),
         )
         self.assertEqual(spec.pipeline_revision, "1" * 40)
         self.assertEqual(company.allowed_targets, ("docker",))

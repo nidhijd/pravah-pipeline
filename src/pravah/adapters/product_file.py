@@ -141,13 +141,19 @@ def _stage(value: Any, where: str, programs: set[ProgramName]) -> StageSpec:
     deploy = value.get("deploy") if isinstance(value, dict) else None
     match deploy:
         case "docker":
-            data = _fields(value, where, {"name", "deploy", "host", "timeout_seconds", "checks"})
+            data = _fields(
+                value,
+                where,
+                {"name", "deploy", "host", "timeout_seconds", "checks"},
+                {"program_settings"},
+            )
             checks = tuple(_check(item, f"{where}.checks[{i}]", programs) for i, item in enumerate(_list(data["checks"], f"{where}.checks", nonempty=True)))
             return DockerStage(
                 name=StageName(_name(data["name"], f"{where}.name")),
                 target=DockerTarget(_match(_DOCKER_HOST, data["host"], f"{where}.host")),
                 checks=checks,
                 timeout_seconds=_positive(data["timeout_seconds"], f"{where}.timeout_seconds"),
+                program_settings=_program_settings(data.get("program_settings"), f"{where}.program_settings", programs),
             )
         case "vm" | "kubernetes":
             raise NotImplementedError(f"{where}: deploy {deploy} is not implemented")
@@ -174,6 +180,20 @@ def _check(value: Any, where: str, programs: set[ProgramName]) -> Check:
             raise NotImplementedError(f"{where}: {kind} checks are not implemented")
         case _:
             raise ValueError(f"{where}: unknown check type {kind!r}")
+
+
+def _program_settings(value: Any, where: str, programs: set[ProgramName]) -> tuple[tuple[ProgramName, str], ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, dict):
+        raise ValueError(f"{where}: expected a mapping")
+    entries: list[tuple[ProgramName, str]] = []
+    for key, path in value.items():
+        program = ProgramName(_name(key, f"{where}.{key}"))
+        if program not in programs:
+            raise ValueError(f"{where}.{key}: {program} is not a declared program")
+        entries.append((program, _relative_path(path, f"{where}.{key}")))
+    return tuple(sorted(entries, key=lambda item: item[0]))
 
 
 def _fields(value: Any, where: str, required: set[str], optional: set[str] = frozenset()) -> dict[str, Any]:

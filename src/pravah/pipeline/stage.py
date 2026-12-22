@@ -144,7 +144,7 @@ class _Target:
     def __init__(self, spec: ProductSpec, stage: StageSpec):
         match stage:
             case DockerStage():
-                self.deployer = DockerDeploy(spec.name, stage.name, spec.programs)
+                self.deployer = DockerDeploy(spec.name, stage.name, spec.programs, stage.program_settings)
                 self.identity = f"docker:{stage.target.host}"
             case _:
                 raise NotImplementedError(f"{type(stage).__name__} is not implemented")

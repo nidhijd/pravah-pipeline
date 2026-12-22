@@ -37,10 +37,17 @@ def _run(args: list[str]) -> subprocess.CompletedProcess[str]:
 class DockerDeploy:
     """Runs each program as the container {product}-{stage}-{program} on the Docker context named by the target host."""
 
-    def __init__(self, product: ProductName, stage: StageName, programs: tuple[ProgramSpec, ...]):
+    def __init__(
+        self,
+        product: ProductName,
+        stage: StageName,
+        programs: tuple[ProgramSpec, ...],
+        program_settings: tuple[tuple[ProgramName, str], ...] = (),
+    ):
         self._product = product
         self._stage = stage
         self._programs = {p.name: p for p in programs}
+        self._settings = dict(program_settings)
 
     def inspect(self, target: DockerTarget) -> ObservedRelease:
         programs = {self._container(name): name for name in self._programs}
@@ -79,9 +86,10 @@ class DockerDeploy:
 
     def _ports(self, image: ProgramImage) -> tuple[str, ...]:
         program = self._programs[image.name]
-        where = f"{program.repository} {image.settings_revision}:{program.settings}"
+        settings = self._settings.get(image.name, program.settings)
+        where = f"{program.repository} {image.settings_revision}:{settings}"
         try:
-            content = git.run(["show", f"{image.settings_revision}:{program.settings}"], cwd=git.checkout(program.repository))
+            content = git.run(["show", f"{image.settings_revision}:{settings}"], cwd=git.checkout(program.repository))
         except (git.GitError, OSError) as error:
             raise DeployFailed(str(error)) from error
         data = yaml.safe_load(content)
