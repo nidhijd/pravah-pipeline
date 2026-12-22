@@ -42,12 +42,12 @@ class DockerDeploy:
         product: ProductName,
         stage: StageName,
         programs: tuple[ProgramSpec, ...],
-        program_settings: tuple[tuple[ProgramName, str], ...] = (),
+        program_ports: tuple[tuple[ProgramName, tuple[str, ...]], ...] = (),
     ):
         self._product = product
         self._stage = stage
         self._programs = {p.name: p for p in programs}
-        self._settings = dict(program_settings)
+        self._ports_override = dict(program_ports)
 
     def inspect(self, target: DockerTarget) -> ObservedRelease:
         programs = {self._container(name): name for name in self._programs}
@@ -85,8 +85,10 @@ class DockerDeploy:
         return f"{self._product}-{self._stage}-{program}"
 
     def _ports(self, image: ProgramImage) -> tuple[str, ...]:
+        if image.name in self._ports_override:
+            return self._ports_override[image.name]
         program = self._programs[image.name]
-        settings = self._settings.get(image.name, program.settings)
+        settings = program.settings
         where = f"{program.repository} {image.settings_revision}:{settings}"
         try:
             content = git.run(["show", f"{image.settings_revision}:{settings}"], cwd=git.checkout(program.repository))

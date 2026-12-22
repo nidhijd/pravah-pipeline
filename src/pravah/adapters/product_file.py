@@ -36,6 +36,7 @@ _ORGANIZATION = re.compile(r"[A-Za-z0-9-]+")
 _REPOSITORY = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 _DOCKER_HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]*")
+_DOCKER_PORT = re.compile(r"(?:\d{1,3}(?:\.\d{1,3}){3}:)?\d{1,5}:\d{1,5}(?:/(?:tcp|udp))?")
 _TARGETS = ("docker", "vm", "kubernetes")
 
 
@@ -145,7 +146,7 @@ def _stage(value: Any, where: str, programs: set[ProgramName]) -> StageSpec:
                 value,
                 where,
                 {"name", "deploy", "host", "timeout_seconds", "checks"},
-                {"program_settings"},
+                {"program_ports"},
             )
             checks = tuple(_check(item, f"{where}.checks[{i}]", programs) for i, item in enumerate(_list(data["checks"], f"{where}.checks", nonempty=True)))
             return DockerStage(
@@ -153,7 +154,7 @@ def _stage(value: Any, where: str, programs: set[ProgramName]) -> StageSpec:
                 target=DockerTarget(_match(_DOCKER_HOST, data["host"], f"{where}.host")),
                 checks=checks,
                 timeout_seconds=_positive(data["timeout_seconds"], f"{where}.timeout_seconds"),
-                program_settings=_program_settings(data.get("program_settings"), f"{where}.program_settings", programs),
+                program_ports=_program_ports(data.get("program_ports"), f"{where}.program_ports", programs),
             )
         case "vm" | "kubernetes":
             raise NotImplementedError(f"{where}: deploy {deploy} is not implemented")
@@ -182,18 +183,28 @@ def _check(value: Any, where: str, programs: set[ProgramName]) -> Check:
             raise ValueError(f"{where}: unknown check type {kind!r}")
 
 
-def _program_settings(value: Any, where: str, programs: set[ProgramName]) -> tuple[tuple[ProgramName, str], ...]:
+def _program_ports(value: Any, where: str, programs: set[ProgramName]) -> tuple[tuple[ProgramName, tuple[str, ...]], ...]:
     if value is None:
         return ()
     if not isinstance(value, dict):
         raise ValueError(f"{where}: expected a mapping")
-    entries: list[tuple[ProgramName, str]] = []
-    for key, path in value.items():
+    entries: list[tuple[ProgramName, tuple[str, ...]]] = []
+    for key, ports in value.items():
         program = ProgramName(_name(key, f"{where}.{key}"))
         if program not in programs:
             raise ValueError(f"{where}.{key}: {program} is not a declared program")
-        entries.append((program, _relative_path(path, f"{where}.{key}")))
+        entries.append((program, _port_list(ports, f"{where}.{key}")))
     return tuple(sorted(entries, key=lambda item: item[0]))
+
+
+def _port_list(value: Any, where: str) -> tuple[str, ...]:
+    items = _list(value, where, nonempty=True)
+    ports: list[str] = []
+    for index, item in enumerate(items):
+        if not isinstance(item, str) or not _DOCKER_PORT.fullmatch(item):
+            raise ValueError(f'{where}[{index}]: {item!r} is not a quoted port mapping such as "8080:8080"')
+        ports.append(item)
+    return tuple(ports)
 
 
 def _fields(value: Any, where: str, required: set[str], optional: set[str] = frozenset()) -> dict[str, Any]:

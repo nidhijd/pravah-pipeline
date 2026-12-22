@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from support import FIXTURES, FakeDocker, add_program_checkout, enter_products, new_repository
+from support import FakeDocker, add_program_checkout, enter_products
 
 from pravah.contracts import (
     DockerTarget,
@@ -37,19 +37,11 @@ class DockerDeployTest(unittest.TestCase):
         )
         self.assertEqual(result.observed, ObservedRelease((ObservedProgram("web", DIGEST, True),)))
 
-    def test_program_settings_override_default_ports(self):
-        clone = enter_products(self)
-        checkout = clone / "sources" / "company" / "demo"
-        revision = new_repository(
-            checkout,
-            {
-                "deploy/web.yml": (FIXTURES / "deploy" / "web.yml").read_bytes(),
-                "deploy/web-preprod.yml": b'ports:\n  - "9081:80"\n',
-            },
-        )
+    def test_program_ports_override_default_ports(self):
+        revision = add_program_checkout(enter_products(self))
         docker = FakeDocker()
         release = Release("1:" + "0" * 64, 1, (ProgramImage("web", ImageRef("ghcr.io/company/demo/web", DIGEST), revision),))
-        deployer = deploy.DockerDeploy("demo", "pre-prod", (WEB,), (("web", "deploy/web-preprod.yml"),))
+        deployer = deploy.DockerDeploy("demo", "pre-prod", (WEB,), (("web", ("9081:80",)),))
 
         with mock.patch.object(deploy, "_run", docker):
             deployer.apply(DockerTarget("pre"), release, ("web",))
