@@ -52,11 +52,19 @@ class StageJobTest(unittest.TestCase):
         )
         self.addCleanup(lambda: [os.environ.pop(name, None) for name in ("PRAVAH_PRODUCT", "PRAVAH_STAGE", "PRAVAH_RELEASE", "PRAVAH_RUN_ID", "PRAVAH_REQUEST_KEY")])
 
+        summary = clone / "step-summary"
+        os.environ["GITHUB_STEP_SUMMARY"] = str(summary)
+        self.addCleanup(os.environ.pop, "GITHUB_STEP_SUMMARY", None)
+
         with mock.patch("pravah.pipeline.stage.deploy", return_value=StageResult("passed", release["id"], "op-1")):
             _stage_job().main()
 
         self.assertEqual(git(source, "rev-parse", "HEAD"), settings)
         self.assertEqual(spec.programs[0].repository, "company/demo")
+        written = summary.read_text(encoding="utf-8")
+        self.assertIn("## production", written)
+        self.assertIn("`passed`", written)
+        self.assertIn("`op-1`", written)
 
 
 if __name__ == "__main__":

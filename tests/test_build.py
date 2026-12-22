@@ -63,6 +63,10 @@ class BuildJobTest(unittest.TestCase):
         os.environ["GITHUB_OUTPUT"] = str(output)
         self.addCleanup(os.environ.pop, "GITHUB_OUTPUT", None)
 
+        summary = clone / "step-summary"
+        os.environ["GITHUB_STEP_SUMMARY"] = str(summary)
+        self.addCleanup(os.environ.pop, "GITHUB_STEP_SUMMARY", None)
+
         _build_job().prepare(ProgramName("web"))
 
         self.assertEqual(git(source, "rev-parse", "HEAD"), first)
@@ -71,6 +75,8 @@ class BuildJobTest(unittest.TestCase):
         self.assertIn("file=sources/company/demo/Dockerfile\n", written)
         self.assertIn("image=ghcr.io/company/demo/web\n", written)
         self.assertIn(f"org.opencontainers.image.revision={first}", written)
+        self.assertIn("## Build web", summary.read_text(encoding="utf-8"))
+        self.assertIn(first, summary.read_text(encoding="utf-8"))
 
     def test_record_writes_the_result_assemble_reads(self):
         clone = enter_products(self)
@@ -78,9 +84,14 @@ class BuildJobTest(unittest.TestCase):
         commit = new_repository(source, {"Dockerfile": b"FROM scratch\n"})
         self._write_plan(commit)
 
+        summary = clone / "step-summary"
+        os.environ["GITHUB_STEP_SUMMARY"] = str(summary)
+        self.addCleanup(os.environ.pop, "GITHUB_STEP_SUMMARY", None)
+
         _build_job().record(ProgramName("web"), DIGEST)
 
         result = json.loads(Path("web.json").read_text(encoding="utf-8"))
+        self.assertIn(DIGEST, summary.read_text(encoding="utf-8"))
         self.assertEqual(
             result,
             {

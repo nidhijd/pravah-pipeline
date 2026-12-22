@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from pravah import summary
 from pravah.adapters import git, product_file
 from pravah.contracts import BuildRequest, CommitId, GitRevision, ProductName, RepositoryName, RunId, Version
 from pravah.pipeline import build
@@ -49,7 +50,35 @@ def main() -> None:
     if output:
         with open(output, "a", encoding="utf-8") as handle:
             handle.write(f"plan={json.dumps(payload)}\n")
+    _write_summary(plan, triggering)
     print(plan.fingerprint)
+
+
+def _write_summary(plan, triggering: Version | None) -> None:
+    lines = [
+        f"## Freeze {plan.request.product}",
+        "",
+        f"- Fingerprint: `{plan.fingerprint}`",
+        f"- Product revision: `{plan.product_revision}`",
+        f"- Company revision: `{plan.company_revision}`",
+        f"- Workflow revision: `{plan.workflow_revision}`",
+        f"- Pipeline revision: `{plan.pipeline_revision}`",
+    ]
+    if triggering is None:
+        lines.append("- Trigger: latest published commits")
+    else:
+        commit = summary.commit_url(triggering.repository, triggering.commit)
+        source = f"[{triggering.commit}]({commit})" if commit else f"`{triggering.commit}`"
+        lines.append(f"- Trigger: `{triggering.repository}` @ {source}")
+    current = summary.current_run_line()
+    if current:
+        lines.append(current)
+    lines.extend(["", "| Repository | Commit |", "| --- | --- |"])
+    for item in plan.commits:
+        url = summary.commit_url(item.name, item.commit)
+        commit = f"[`{item.commit}`]({url})" if url else f"`{item.commit}`"
+        lines.append(f"| `{item.name}` | {commit} |")
+    summary.write("\n".join(lines))
 
 
 if __name__ == "__main__":

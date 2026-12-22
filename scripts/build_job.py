@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from pravah import summary
 from pravah.adapters import git, product_file
 from pravah.contracts import CommitId, GitRevision, ProductName, ProgramName, ProgramSpec, RepositoryName
 from pravah.pipeline.build import image_path
@@ -45,6 +46,7 @@ def prepare(program_name: ProgramName) -> None:
         "labels": "\n".join(_labels(program, commits)),
     }
     _write_outputs(outputs)
+    _write_prepare_summary(spec.name, program, outputs["image"], commits, needed)
     print(outputs["image"])
 
 
@@ -63,7 +65,42 @@ def record(program_name: ProgramName, digest: str) -> None:
         "settings_revision": commits[program.repository],
     }
     Path(f"{program.name}.json").write_text(json.dumps(payload), encoding="utf-8")
+    summary.write(
+        "\n".join(
+            [
+                f"## Build {program.name} result",
+                "",
+                f"- Image: `{payload['path']}`",
+                f"- Digest: `{digest}`",
+                f"- Settings revision: `{payload['settings_revision']}`",
+            ]
+        )
+    )
     print(payload["path"] + "@" + digest)
+
+
+def _write_prepare_summary(
+    product: ProductName,
+    program: ProgramSpec,
+    image: str,
+    commits: dict[RepositoryName, CommitId],
+    needed: tuple[RepositoryName, ...],
+) -> None:
+    lines = [
+        f"## Build {program.name}",
+        "",
+        f"- Product: `{product}`",
+        f"- Image: `{image}`",
+        "",
+        "| Repository | Commit |",
+        "| --- | --- |",
+    ]
+    for repository in needed:
+        commit = commits[repository]
+        url = summary.commit_url(repository, commit)
+        shown = f"[`{commit}`]({url})" if url else f"`{commit}`"
+        lines.append(f"| `{repository}` | {shown} |")
+    summary.write("\n".join(lines))
 
 
 def _plan() -> dict:

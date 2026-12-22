@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from pravah import summary
 from pravah.adapters import git, product_file, stage_file
 from pravah.contracts import (
     CommitId,
@@ -59,9 +60,32 @@ def main() -> None:
     if output:
         with open(output, "a", encoding="utf-8") as handle:
             handle.write(f"release={release.id}\noperation_id={result.operation_id}\n")
+    _write_summary(product, stage_name, release.id, result)
     print(result.outcome, result.release_id, result.operation_id)
     if result.outcome != "passed":
         raise SystemExit(1)
+
+
+def _write_summary(product: ProductName, stage_name: str, release_id: str, result) -> None:
+    lines = [
+        f"## {stage_name}",
+        "",
+        f"- Product: `{product}`",
+        f"- Outcome: `{result.outcome}`",
+        f"- Release: `{result.release_id}`",
+        f"- Proposed release: `{release_id}`",
+        f"- Operation: `{result.operation_id}`",
+    ]
+    current = summary.current_run_line()
+    if current:
+        lines.append(current)
+    if result.outcome == "recovered":
+        lines.extend(["", "The stage restored the release that was running before this attempt."])
+    elif result.outcome == "broken":
+        lines.extend(["", "Recovery did not restore a verified release. Inspect the stage record and the target."])
+    elif result.outcome == "rejected":
+        lines.extend(["", "The stage refused this release. No deploy was applied."])
+    summary.write("\n".join(lines))
 
 
 def _checkout_programs(spec: ProductSpec, release: Release) -> None:

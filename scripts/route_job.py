@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from pravah import summary
 from pravah.adapters import product_file
 from pravah.contracts import CommitId, GitRevision, Publication, RepositoryName, RunId, Version
 from pravah.pipeline import routing
@@ -27,10 +28,12 @@ def main() -> None:
     requests = routing.affected(publication, products)
     if not requests:
         print(f"no product rebuilds {publication.version.repository}@{publication.version.commit}")
+        _write_summary(publication, requests)
         return
     for request in requests:
         _dispatch(request)
         print(request.product, request.workflow_path)
+    _write_summary(publication, requests)
 
 
 def _publication(data: dict) -> Publication:
@@ -74,6 +77,37 @@ def _verify_published(version: Version) -> None:
             f"{repository} is not published at {commit}: missing tag {tag}. "
             "Merge to the application main branch and wait for Publish to push the sha- tag."
         )
+
+
+def _write_summary(publication: Publication, requests) -> None:
+    version = publication.version
+    lines = [
+        "## Route",
+        "",
+        f"- Repository: `{version.repository}`",
+        f"- Commit: `{version.commit}`",
+        f"- Tag: `{version.tag}`",
+    ]
+    publish = summary.run_url(version.repository, publication.run_id)
+    if publish:
+        lines.append(f"- Publish run: [{publication.run_id}]({publish})")
+    else:
+        lines.append(f"- Publish run: `{publication.run_id}`")
+    current = summary.current_run_line()
+    if current:
+        lines.append(current.replace("- Run:", "- Routing run:"))
+    commit = summary.commit_url(version.repository, version.commit)
+    if commit:
+        lines.append(f"- Source: [{version.commit}]({commit})")
+    lines.append("")
+    if not requests:
+        lines.append("No product rebuilds this repository.")
+    else:
+        lines.append("Dispatched:")
+        lines.append("")
+        for request in requests:
+            lines.append(f"- `{request.product}` (`{request.workflow_path}`)")
+    summary.write("\n".join(lines))
 
 
 def _dispatch(request) -> None:

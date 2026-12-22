@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from pravah import summary
 from pravah.adapters import product_file
 from pravah.contracts import (
     BuildPlan,
@@ -68,7 +69,28 @@ def main() -> None:
     if output:
         with open(output, "a", encoding="utf-8") as handle:
             handle.write(f"release={text}\n")
+    _write_summary(raw["product"], release, raw["commits"])
     print(release.id)
+
+
+def _write_summary(product: str, release, commits: list) -> None:
+    lines = [
+        f"## Assemble {product}",
+        "",
+        f"- Release: `{release.id}`",
+    ]
+    current = summary.current_run_line()
+    if current:
+        lines.append(current)
+    lines.extend(["", "| Program | Image | Digest |", "| --- | --- | --- |"])
+    for image in release.images:
+        lines.append(f"| `{image.name}` | `{image.ref.path}` | `{image.ref.digest}` |")
+    lines.extend(["", "| Repository | Commit |", "| --- | --- |"])
+    for item in commits:
+        url = summary.commit_url(item["name"], item["commit"])
+        commit = f"[`{item['commit']}`]({url})" if url else f"`{item['commit']}`"
+        lines.append(f"| `{item['name']}` | {commit} |")
+    summary.write("\n".join(lines))
 
 
 if __name__ == "__main__":
