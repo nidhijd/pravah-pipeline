@@ -100,7 +100,7 @@ class DockerStage:
     target: DockerTarget
     checks: tuple[Check, ...]
     timeout_seconds: int
-    program_ports: tuple[tuple[ProgramName, tuple[str, ...]], ...] = ()
+    program_settings: tuple[tuple[ProgramName, str], ...] = ()
 
 
 @dataclass(frozen=True)
