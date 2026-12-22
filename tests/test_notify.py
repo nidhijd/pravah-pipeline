@@ -50,6 +50,17 @@ class NotifyTest(unittest.TestCase):
         self.assertIn("Stage: production", text)
         self.assertIn("org/repo/actions/runs/42", text)
 
+    def test_success_message_includes_release(self):
+        text = notify.success_message(
+            product="pravah-demo",
+            stage=None,
+            step="pipeline",
+            release_id="1:" + "a" * 64,
+            run_url=None,
+        )
+        self.assertIn("Pravah success", text)
+        self.assertIn("Release:", text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,4 @@
-"""Posts failure alerts to the webhook for a company.yml notification_channel name."""
+"""Posts outcome alerts to the webhook for a company.yml notification_channel name."""
 
 from __future__ import annotations
 
@@ -34,6 +34,17 @@ def failure_message(*, product: str, stage: str | None, step: str, reason: str, 
     return "\n".join(lines)
 
 
+def success_message(*, product: str, stage: str | None, step: str, release_id: str, run_url: str | None) -> str:
+    lines = [f"Pravah success — {product}"]
+    if stage:
+        lines.append(f"Stage: {stage}")
+    lines.append(f"Step: {step}")
+    lines.append(f"Release: {release_id}")
+    if run_url:
+        lines.append(f"Run: {run_url}")
+    return "\n".join(lines)
+
+
 def post(channel: str, text: str) -> bool:
     url = webhook_for_channel(channel)
     if not url:
@@ -64,6 +75,28 @@ def alert_failure(
         stage=stage,
         step=step,
         reason=reason,
+        run_url=summary.run_url(),
+    )
+    return "sent" if post(channel, text) else "failed"
+
+
+def alert_success(
+    channel: str,
+    *,
+    product: str,
+    stage: str | None,
+    step: str,
+    release_id: str,
+) -> NotifyStatus:
+    """Sends a success alert. Never raises."""
+    url = webhook_for_channel(channel)
+    if not url:
+        return "skipped_no_webhook"
+    text = success_message(
+        product=product,
+        stage=stage,
+        step=step,
+        release_id=release_id,
         run_url=summary.run_url(),
     )
     return "sent" if post(channel, text) else "failed"

@@ -30,6 +30,11 @@ class GeneratorTest(unittest.TestCase):
         stage = workflow["jobs"]["stage-production"]
         self.assertEqual(stage["secrets"], "inherit")
 
+        success = workflow["jobs"]["notify-success"]
+        self.assertEqual(success["if"], "${{ success() }}")
+        success_run = next(step["run"] for step in success["steps"] if "notify_success.py" in step.get("run", ""))
+        self.assertIn("notify_success.py", success_run)
+
 
 if __name__ == "__main__":
     unittest.main()
