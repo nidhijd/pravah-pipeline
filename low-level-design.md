@@ -114,7 +114,7 @@ GitHub supplies [checkout, language setup, and workflow execution](https://docs.
 
 ### Products repository: `pravah-products`
 
-Maintainers own `company.yml` and `products/<product>.yml`. Company settings name the allowed targets, GHCR organization, notification channel, and default deadlines. Each product file names the `pravah-pipeline` commit that product calls, so changing one product's pin does not change another product. They contain no credentials. Only `stage_file` writes `deployments/<product>/<stage>.yml`. The generated workflow is derived from configuration, never from a stage record.
+Maintainers own `company.yml` and `products/<product>.yml`. Company settings name the allowed targets, GHCR organization, notification channel, and default deadlines. Each product file names the `pravah-pipeline` commit that product calls, so changing one product's pin does not change another product. They contain no credentials. Only `stage_file` writes `deployments/<product>/<stage>.yml`, and it writes those records on the `deployments` branch. `main` holds configuration and workflows only. The generated workflow is derived from configuration, never from a stage record.
 
 | Workflow | Trigger and inputs | Action |
 | --- | --- | --- |
@@ -185,7 +185,7 @@ A [Docker digest](https://docs.docker.com/dhi/core-concepts/digests/) identifies
 
 ### Stage record
 
-`deployments/<product>/production.yml` owns that stage's history. It does not describe alpha or copy the stage definition. A missing record means `empty` only for a new stage whose target has no managed programs. A deleted record with prior history requires reconciliation.
+`deployments/<product>/production.yml` on the `deployments` branch owns that stage's history. It does not describe alpha or copy the stage definition. A missing record means `empty` only for a new stage whose target has no managed programs. A deleted record with prior history requires reconciliation.
 
 | Field | Meaning and update rule |
 | --- | --- |
@@ -196,7 +196,7 @@ A [Docker digest](https://docs.docker.com/dhi/core-concepts/digests/) identifies
 | `pending` | Request key, operation ID, kind, `starting_release`, `proposed_release`, `restore_target` if selected, target identity, configuration revision, and run link. Retain on `broken`. |
 | `last_operation` | Completed request key, operation ID, kind, outcome, release ID, and run link. Stage file history preserves older keys. |
 
-`Snapshot` pairs the validated stage record with its file revision and the branch head used to read it. For a promotion, include the predecessor's operation and release IDs as write preconditions. The stage job reads current records from `main`, not the checkout that triggered the run.
+`Snapshot` pairs the validated stage record with its file revision and the branch head used to read it. For a promotion, include the predecessor's operation and release IDs as write preconditions. The stage job reads current records from the `deployments` branch, not the checkout that triggered the run.
 
 A successful deployment normally makes **two stage commits**. The first records `applying` and `pending` before changing the target. The second records `ok` and clears `pending` after verification. Individual checks appear in the run log. Recovery adds a `restoring` commit before changing the target again.
 
@@ -383,9 +383,9 @@ All jobs that change a stage use one [job-level concurrency group](https://docs.
 
 ### Update one stage record
 
-Separate files remove competing edits to the same YAML. They still share a Git branch. If alpha and production both read revision R, the first push moves `main`. The second must preserve that commit.
+Separate files remove competing edits to the same YAML. They still share the `deployments` branch. If alpha and production both read revision R, the first push moves `deployments`. The second must preserve that commit.
 
-1. Under the stage group, fetch `main`. Read the target file and its revision. Validate the expected operation, configuration, and any promotion or rollback preconditions.
+1. Under the stage group, fetch `deployments`. Read the target file and its revision. Validate the expected operation, configuration, and any promotion or rollback preconditions.
 2. Identify the operation by product, stage, kind, and request key. For rollback, use the request's run ID. Check `pending`, `last_operation`, and file history for retries. Return the recorded outcome for a completed request. A superseded result cannot authorize another stage. Start a new manual release to retry a recovered failure.
 3. Write only `deployments/<product>/<stage>.yml`. Commit against the observed branch head with the operation ID and run link. Use a normal [Git push](https://git-scm.com/docs/git-push). Never force-push.
 4. If the branch advanced, fetch the new head. If the intended commit already landed, return that result. Otherwise recheck the relevant file revisions and preconditions. Retry the single-file change on the new head only if they still hold. Bound retries and preserve unrelated commits.
@@ -463,7 +463,7 @@ flowchart TB
 | [Deployment branches](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags) | A job that names an environment runs only when the workflow ref matches the allowed branch. | Allow only `main` to deploy a stage. |
 | [Environment secrets](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#environment-secrets) and [environment variables](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#environment-variables) | A job can read the secret or variable only when it names that environment. | Available on a private repository. Version 1 still keeps the server login key and the kubeconfig on the deploy computer. |
 | [Organization secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets#creating-secrets-for-an-organization) | One secret can be shared with selected private repositories. | Available on GitHub Team. A private repository on GitHub Free cannot read an organization secret. |
-| [Push rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#creating-a-push-ruleset) | A push can be rejected by file path, file size, or file extension. | Available on a private repository. A path rule on `deployments/` is usable only after the stage job is allowed to push that path. |
+| [Push rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#creating-a-push-ruleset) | A push can be rejected by file path, file size, or file extension. | Available on a private repository. A path rule can reject `deployments/` on `main`, because stage records live on the `deployments` branch. |
 
 The next diagram shows the rules Pravah would turn on. GitHub does not turn these rules on by itself.
 
@@ -478,7 +478,7 @@ flowchart TB
   end
   subgraph products["pravah-products"]
     human["Product file and workflow: pull request, owner review, validate.yml"]
-    stageWrite["Stage job writes deployments/product/stage.yml"]
+    stageWrite["Stage job writes deployments/product/stage.yml on the deployments branch"]
   end
   codeMain --> publish["Publish sha- tag"]
   publish --> tags
@@ -490,7 +490,7 @@ flowchart TB
 
 ### Writes that a pull request rule would block
 
-The stage job commits `deployments/<product>/<stage>.yml` directly to `main`. The publish job creates the `sha-<commit>` tag directly. [Require a pull request before merging](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-a-pull-request-before-merging) rejects a direct push. Turn that rule on for `pravah-products` only after the stage writer is allowed to push the stage record. Protect `sha-` tags with restrict updates and restrict deletions. Leave tag creation allowed, so the publish job can still create the tag.
+The stage job commits `deployments/<product>/<stage>.yml` directly to the `deployments` branch. `main` on `pravah-products` can require a pull request and `validate.yml` without blocking stage records. The publish job creates the `sha-<commit>` tag directly. [Require a pull request before merging](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-a-pull-request-before-merging) rejects a direct push. Leave the `deployments` branch open to direct pushes from the stage job. Protect `sha-` tags with restrict updates and restrict deletions. Leave tag creation allowed, so the publish job can still create the tag.
 
 A ruleset can name a [bypass](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#granting-bypass-permissions-for-your-branch-or-tag-ruleset) actor: a role, a team, or a GitHub App. The bypass list is part of the lock. If repository admins can bypass the rule, the lock is only as strong as that admin list.
 

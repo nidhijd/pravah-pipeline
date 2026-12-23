@@ -1,8 +1,9 @@
 import os
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from support import FakeClock, FakeDocker, add_program_checkout, enter_products
+from support import FakeClock, FakeDocker, add_program_checkout, enter_products, git
 
 from pravah import identity
 from pravah.adapters import product_file, stage_file
@@ -43,6 +44,25 @@ class StageTest(unittest.TestCase):
 
     def record(self):
         return stage_file.load("demo", "production").record
+
+    def test_stage_records_are_written_to_the_deployments_branch(self):
+        root = Path.cwd()
+        main_before = git(root, "rev-parse", "origin/main")
+        deployments_before = git(root, "ls-remote", "origin", "refs/heads/deployments").split()[0]
+        self.healthy = {A}
+
+        result = self.deploy(A, "first")
+
+        self.assertEqual(result.outcome, "passed")
+        self.assertEqual(git(root, "ls-remote", "origin", "refs/heads/main").split()[0], main_before)
+        self.assertNotEqual(git(root, "ls-remote", "origin", "refs/heads/deployments").split()[0], deployments_before)
+        self.assertIsInstance(self.record(), Ok)
+
+    def test_missing_deployments_branch_is_refused(self):
+        git(Path.cwd(), "push", "-q", "origin", ":refs/heads/deployments")
+
+        with self.assertRaisesRegex(RuntimeError, "deployments branch"):
+            stage_file.load("demo", "production")
 
     def test_successful_deploy_moves_the_old_list_to_previous(self):
         self.healthy = {A, B}

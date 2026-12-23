@@ -51,6 +51,7 @@ def enter_products(test: unittest.TestCase, files: dict[str, bytes] | None = Non
     git(root, "init", "-q", "--bare", "-b", "main", "origin.git")
     git(clone, "remote", "add", "origin", str(root / "origin.git"))
     git(clone, "push", "-q", "origin", "main")
+    git(clone, "push", "-q", "origin", "main:refs/heads/deployments")
     test.addCleanup(os.chdir, os.getcwd())
     os.chdir(clone)
     return clone
