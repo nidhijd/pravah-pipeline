@@ -22,6 +22,8 @@ on:
     outputs:
       release:
         value: ${{ jobs.stage.outputs.release }}
+      release_id:
+        value: ${{ jobs.stage.outputs.release_id }}
       operation_id:
         value: ${{ jobs.stage.outputs.operation_id }}
 
@@ -30,6 +32,7 @@ jobs:
     runs-on: self-hosted
     outputs:
       release: ${{ steps.stage.outputs.release }}
+      release_id: ${{ steps.stage.outputs.release_id }}
       operation_id: ${{ steps.stage.outputs.operation_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

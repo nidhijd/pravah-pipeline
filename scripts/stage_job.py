@@ -27,6 +27,24 @@ from pravah.contracts import (
 from pravah.pipeline import stage
 
 
+def _release_payload(release: Release) -> str:
+    return json.dumps(
+        {
+            "id": release.id,
+            "id_version": release.id_version,
+            "images": [
+                {
+                    "name": image.name,
+                    "path": image.ref.path,
+                    "digest": image.ref.digest,
+                    "settings_revision": image.settings_revision,
+                }
+                for image in release.images
+            ],
+        }
+    )
+
+
 def main() -> None:
     product = ProductName(os.environ["PRAVAH_PRODUCT"])
     stage_name = os.environ["PRAVAH_STAGE"]
@@ -59,7 +77,8 @@ def main() -> None:
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a", encoding="utf-8") as handle:
-            handle.write(f"release={release.id}\noperation_id={result.operation_id}\n")
+            handle.write(f"release={_release_payload(release)}\n")
+            handle.write(f"release_id={release.id}\noperation_id={result.operation_id}\n")
     _write_summary(product, stage_name, release.id, result)
     print(result.outcome, result.release_id, result.operation_id)
     if result.outcome != "passed":

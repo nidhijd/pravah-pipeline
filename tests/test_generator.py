@@ -34,6 +34,8 @@ class GeneratorTest(unittest.TestCase):
         self.assertEqual(success["if"], "${{ success() }}")
         success_run = next(step["run"] for step in success["steps"] if "notify_success.py" in step.get("run", ""))
         self.assertIn("notify_success.py", success_run)
+        success_env = next(step["env"] for step in success["steps"] if "notify_success.py" in step.get("run", ""))
+        self.assertIn("needs.stage-production.outputs.release_id", success_env["PRAVAH_RELEASE_ID"])
 
 
 if __name__ == "__main__":

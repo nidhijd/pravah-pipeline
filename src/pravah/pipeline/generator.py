@@ -165,7 +165,7 @@ def render(spec: ProductSpec, pipeline_revision: GitRevision, ghcr_organization:
                 "env": {
                     "PRAVAH_PRODUCT": spec.name,
                     "PRAVAH_NOTIFICATION_WEBHOOK": "${{ secrets.PRAVAH_NOTIFICATION_WEBHOOK }}",
-                    "PRAVAH_RELEASE_ID": f"${{{{ needs.{last_job}.outputs.release }}}}",
+                    "PRAVAH_RELEASE_ID": f"${{{{ needs.{last_job}.outputs.release_id }}}}",
                 },
                 "run": "python pipeline/scripts/notify_success.py --step pipeline",
             },
