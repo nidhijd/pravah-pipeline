@@ -1,4 +1,4 @@
-"""Reads and writes the record for one stage of one product."""
+"""Reads and writes the record for one stage of one product on the deployments branch."""
 
 import dataclasses
 import os
@@ -31,6 +31,8 @@ from pravah.contracts import (
 )
 
 _RETRIES = 5
+_BRANCH = "deployments"
+_REMOTE_BRANCH = f"refs/remotes/origin/{_BRANCH}"
 _STATES: dict[str, type] = {
     "empty": Empty,
     "applying": Applying,
@@ -47,8 +49,7 @@ class StaleSnapshot(RuntimeError):
 
 def load(product: ProductName, stage: StageName) -> Snapshot:
     path = _path(product, stage)
-    git.run(["fetch", "--quiet", "origin", "main"])
-    head = git.text(["rev-parse", "origin/main"])
+    head = _fetch_head()
     revision = _file_revision(head, path)
     if not revision:
         record: StageRecord = Empty(StageImages((), (), None), None)
@@ -72,12 +73,19 @@ def save(snapshot: Snapshot, record: StageRecord) -> Snapshot:
             raise StaleSnapshot(f"{path} changed from {snapshot.file_revision or 'nothing'} to {revision}")
         commit = _commit(head, path, content, message)
         try:
-            git.run(["push", "--quiet", "origin", f"{commit}:refs/heads/main"])
+            git.run(["push", "--quiet", "origin", f"{commit}:refs/heads/{_BRANCH}"])
             return dataclasses.replace(snapshot, record=record, file_revision=GitRevision(commit), branch_head=GitRevision(commit))
         except git.GitError:
-            git.run(["fetch", "--quiet", "origin", "main"])
-            head = git.text(["rev-parse", "origin/main"])
+            head = _fetch_head()
     raise RuntimeError(f"could not push {path} after {_RETRIES} retries")
+
+
+def _fetch_head() -> str:
+    try:
+        git.run(["fetch", "--quiet", "origin", f"+refs/heads/{_BRANCH}:{_REMOTE_BRANCH}"])
+        return git.text(["rev-parse", "--verify", f"{_REMOTE_BRANCH}^{{commit}}"])
+    except git.GitError as error:
+        raise RuntimeError(f"cannot read the {_BRANCH} branch that holds stage records: {error}") from error
 
 
 def _path(product: ProductName, stage: StageName) -> str:
